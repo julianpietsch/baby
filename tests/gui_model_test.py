@@ -40,7 +40,8 @@ h5py = pytest.importorskip('h5py')
 
 from baby.errors import BadFile
 from baby.gui.convert import cli
-from baby.gui.convert.plain_to_h5 import parse_id, relative_to
+from baby.gui.convert.plain_to_h5 import (get_source, load_plain, parse_id,
+                                          relative_to)
 from baby.gui.model import (BudProbs, Cell, Experiment, Position, Transform,
                             Trap)
 from baby.gui.model.outlines import rasterise, to_mask
@@ -271,6 +272,23 @@ def test_convert_disco(tmp_path):
     experiment = Experiment.load(tmp_path / 'baby-gui')
     assert experiment.source['type'] == 'folder'
     assert [image.mean() for image in experiment.trap_templates] == [1, 0]
+
+
+@pytest.mark.parametrize('stacked', [False, True])
+def test_multidimensional_source(tmp_path, stacked):
+    cell_array = matlab_experiment.cell_array
+    files = cell_array(['a.nd2', 'b.nd2'])
+    source = {'posImgFiles': cell_array([files] * 2) if stacked else files,
+              'posImgIndices': np.array([[1., 2.]])}
+    if stacked:
+        source['stackingArgs'] = {'StackAlong': 'T', 'PosesPerStack': 0.}
+    matlab_experiment.savemat(tmp_path / 'a.mat', {'cExperiment': source})
+    source, _ = load_plain(tmp_path / 'a.mat', 'cExperiment')
+    source = get_source(source, 'bioformats', ['pos001', 'pos002'])
+    assert source['files'] == ['a.nd2', 'b.nd2']
+    assert source['series'] == [0, 1]
+    assert source['stack_along'] == ('T' if stacked else None)
+    assert source['positions_per_stack'] is None
 
 
 def test_missing_files(tmp_path):

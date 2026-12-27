@@ -43,6 +43,7 @@ import numpy as np
 from scipy.io import savemat
 from scipy.sparse import csc_matrix
 
+DATA = Path(__file__).parent / 'gui-data'
 SHAPE = (41, 39)
 EMPTY = np.zeros((0, 0))
 ACQ_FILE = ('C:\\AcquisitionDataRobin\\Swain Lab\\Ada\\RAW DATA\\2016\\Mar\\'
@@ -66,7 +67,7 @@ def cell_array(items, shape=None):
 
 
 def reference_outlines():
-    path = Path(__file__).parent / 'gui-data' / 'matlab-outlines.npz'
+    path = DATA / 'matlab-outlines.npz'
     with np.load(path) as f:
         data = dict(f)
     stops = np.cumsum(data['n_knots'])

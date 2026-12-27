@@ -491,7 +491,10 @@ def get_source(source, kind, positions):
     root = source.python('rootFolder')
     settings = {'type': kind, 'root': root}
     if kind == 'bioformats':
-        settings['files'] = source.texts('posImgFiles')
+        files = source.python('posImgFiles') or []
+        if files and isinstance(files[0], list):
+            files = files[0]  # the same files are stacked for all positions
+        settings['files'] = files
         settings['series'] = indices(
             source.vector('posImgIndices', int)).tolist()
         stacking = source.struct('stackingArgs')
