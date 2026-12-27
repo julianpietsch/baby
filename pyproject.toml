@@ -12,7 +12,7 @@ license-file = "LICENSE.txt"
 authors = [
     {name = "Julian Pietsch", email = "julian.pietsch@synmikro.mpi-marburg.mpg.de"}
 ]
-requires-python = ">=3.6"
+requires-python = ">=3.7"
 dependencies = [
     "aiohttp",
     "matplotlib",
@@ -47,6 +47,19 @@ dev = [
     "keras_tuner",
     "pytest",
 ]
+gui = [
+    "h5py",
+    "nd2",
+    "pyqtgraph",
+    "qtpy",
+    "tifffile",
+]
+pyside6 = ["PySide6"]
+pyqt6 = ["PyQt6"]
+bioformats = ["bioio-bioformats"]
+
+[project.gui-scripts]
+baby-gui = "baby.gui.app:main"
 
 [project.scripts]
 baby-fit-grs = "baby.postprocessing:main"

@@ -28,7 +28,39 @@
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 # IN THE SOFTWARE.
 """Mostly used to access models and model-sets"""
-from .brain import BabyBrain
-from .crawler import BabyCrawler
+from importlib import import_module
 
 __version__ = 'v0.30.8'
+
+# Loading the brain imports TensorFlow, which is slow and not always needed
+# (e.g., by the GUI), so everything below is only imported on first access.
+_LAZY_CLASSES = {
+    'BabyBrain': 'brain',
+    'BabyCrawler': 'crawler',
+}
+
+# Modules that can be used as attributes after a bare `import baby`
+_LAZY_MODULES = {
+    'brain', 'brain_util', 'crawler', 'errors', 'io', 'losses', 'modelsets',
+    'morph_thresh_seg', 'preprocessing', 'segmentation', 'tracker', 'utils',
+    'volume',
+}
+
+
+def __getattr__(name):
+    if name in _LAZY_CLASSES:
+        value = getattr(import_module('.' + _LAZY_CLASSES[name], __name__),
+                        name)
+        globals()[name] = value
+        return value
+    if name in _LAZY_MODULES:
+        if name == 'tracker':
+            # Also make `baby.tracker.core` and `baby.tracker.utils` available
+            import_module('.tracker.core', __name__)
+        return import_module('.' + name, __name__)
+    raise AttributeError('module {!r} has no attribute {!r}'.format(
+        __name__, name))
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_CLASSES) | _LAZY_MODULES)

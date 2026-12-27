@@ -63,6 +63,21 @@ BABY can make use of Metal on M1/M2 Macs by following the instructions
 [here](https://developer.apple.com/metal/tensorflow-plugin/).
 
 
+### Desktop application
+
+A desktop application for creating, curating and processing experiments is
+under development. At present it only opens an empty window. It needs Python
+3.10 or 3.11 and one of the Qt bindings, PySide6 or PyQt6:
+
+```bash
+> pip install "baby-seg[gui,pyside6]"  # or "baby-seg[gui,pyqt6]"
+> baby-gui
+```
+
+If both bindings are installed, then PySide6 is used unless you set the
+environment variable `QT_API=pyqt6`.
+
+
 ### For developers
 
 You may prefer to install an editable version by first obtaining this repo and

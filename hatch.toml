@@ -25,3 +25,18 @@ matrix.sklearn.dependencies = [
   { value = "scikit-learn==1.5.2", if = ["1.5.2"] },
   { value = "scikit-learn==1.6.1", if = ["1.6.1"] },
 ]
+
+[envs.test_gui]
+template = "test"
+features = ["gui"]
+[envs.test_gui.env-vars]
+QT_QPA_PLATFORM = "offscreen"
+[[envs.test_gui.matrix]]
+python = ["3.10", "3.11"]
+binding = ["pyside6", "pyqt6"]
+[envs.test_gui.overrides]
+matrix.binding.env-vars = "QT_API"
+matrix.binding.features = [
+  { value = "pyside6", if = ["pyside6"] },
+  { value = "pyqt6", if = ["pyqt6"] },
+]
