@@ -64,11 +64,26 @@ class Cell:
         """Flattened indices of outline pixels in a trap image of this shape"""
         if self.pixels is not None:
             return self.pixels
-        return rasterise(self.centre, self.radii, self.angles, shape,
-                         self.cartesian)
+        if not len(self.radii):
+            return np.zeros(0, dtype=int)
+        return self._remember('outline', shape, lambda: rasterise(
+            self.centre, self.radii, self.angles, shape, self.cartesian))
 
     def mask(self, shape, fill=True):
         return to_mask(self.outline(shape), shape, fill)
+
+    def area(self, shape):
+        """Number of pixels within and including the outline"""
+        return self._remember('area', shape,
+                              lambda: int(self.mask(shape).sum()))
+
+    def _remember(self, name, shape, calculate):
+        key, shape = '_' + name, tuple(shape)
+        found = self.__dict__.get(key)
+        if found is None or found[0] != shape:
+            found = shape, calculate()
+            object.__setattr__(self, key, found)
+        return found[1]
 
 
 class BudProbs(NamedTuple):
@@ -95,6 +110,16 @@ class Trap:
     def labels(self):
         return sorted({label for cells in self.cells.values()
                        for label in cells})
+
+    def cell(self, frame, label):
+        """The cell with this label, or None if absent from the frame"""
+        return self.cells.get(frame, {}).get(label)
+
+    def nearest(self, frame, point):
+        """Label of the cell with centre closest to (row, column), or None"""
+        cells = self.cells.get(frame, {})
+        return min(cells, default=None, key=lambda label: np.hypot(
+            *(np.asarray(cells[label].centre) - point)))
 
 
 @dataclass(eq=False)

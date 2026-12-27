@@ -121,6 +121,14 @@ class ImageReader:
         self.close()
 
 
+class MissingReader(ImageReader):
+    """Takes the place of images that cannot be found"""
+    positions = ()
+
+    def read(self, position, channel, frame):
+        raise BadFile('the images of this experiment were not found')
+
+
 def stack_planes(planes, shape):
     present = [plane for plane in planes if plane is not None]
     if not present:
@@ -835,3 +843,33 @@ def open_images(experiment):
         for reader in readers.values():
             reader.close()
         raise
+
+
+def relocate(experiment, folder):
+    """Look for the images of an experiment in a different folder
+
+    Args:
+        experiment: The experiment, whose `source` is updated.
+        folder: The folder with the image files, or for experiments made from
+            folders of images, the one with a folder for each position.
+    """
+    folder, source = Path(folder), experiment.source
+
+    def moved(path):
+        return folder / re.split(r'[\\/]', str(path).rstrip('\\/'))[-1]
+
+    if source.get('type') == 'bioformats':
+        files = [moved(path) for path in source['files']]
+        missing = sorted({path.name for path in files if not path.is_file()})
+        if missing:
+            raise FileNotFoundError('{} does not contain {}'.format(
+                folder, ', '.join(missing)))
+        source['files'] = [str(path) for path in files]
+        return
+    if source.get('type') == 'folder':
+        # Those within the original root are already relative to it
+        source['folders'] = {
+            name: (str(moved(path)) if re.match(r'[A-Za-z]:|[\\/]', path)
+                   else path)
+            for name, path in source.get('folders', {}).items()}
+    source['root'] = str(folder)

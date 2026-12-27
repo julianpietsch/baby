@@ -44,6 +44,10 @@ from ..model.store import atomic_write, open_read, put
 from .transform import crop, transform_image
 
 
+#: Number of whole images to keep, as each can take several megabytes
+MAX_WHOLE = 4
+
+
 class ImageCache:
     """Provides transformed images, keeping those of traps for reuse
 
@@ -65,6 +69,7 @@ class ImageCache:
         self.max_bytes = max_bytes
         self.n_bytes = 0
         self._frames = OrderedDict()  # by (position name, channel, frame)
+        self._whole = OrderedDict()  # the last few whole images, similarly
         self._limits = {}  # by (position name, channel)
         self._saved = {}  # frames on disk by (position name, channel)
 
@@ -90,15 +95,47 @@ class ImageCache:
         return image[..., 0] if projection else image
 
     def _load(self, position, channel, frame):
-        image = self.image(position, channel, frame)
-        if position.has_traps:
-            images = crop(image, position.centres[frame], position.trap_shape)
-        else:
-            images = image[None]
-        # Half the size, and any rounding is negligible for 16-bit images
-        if images.min() >= 0 and images.max() <= 65535:
-            return np.round(images).astype('uint16')
-        return images.astype('float32')
+        image = self.whole(position, channel, frame)
+        if not position.has_traps:
+            return image[None]
+        fill = 1.2 * image.mean()
+        if image.dtype.kind == 'u':
+            fill = min(round(fill), 65535)
+        return crop(image, position.centres[frame], position.trap_shape, fill)
+
+    def whole(self, position, channel, frame):
+        """Maximum projection of the whole frame, for display"""
+        key = position.name, channel, int(frame)
+        if key not in self._whole:
+            image = self.image(position, channel, frame)
+            # Half the size; any rounding is negligible for 16-bit images
+            self._whole[key] = (
+                np.round(image).astype('uint16')
+                if image.min() >= 0 and image.max() <= 65535
+                else image.astype('float32'))
+            while len(self._whole) > MAX_WHOLE:
+                self._whole.popitem(last=False)
+        self._whole.move_to_end(key)
+        return self._whole[key]
+
+    def mosaic(self, position, channel, frame):
+        """Whole frame made from the images of traps, with zeros between"""
+        images = self._frame(position, channel, frame)
+        if not position.has_traps:
+            return images[0]
+        margin = max(position.trap_shape)
+        whole = np.zeros(np.add(position.image_shape, 2 * margin),
+                         dtype=images.dtype)
+        for image, centre in zip(images, position.centres[frame]):
+            if np.isnan(centre).any():
+                continue
+            row, col = (np.floor(centre + 0.5).astype(int) + margin
+                        - np.array(image.shape) // 2)
+            if min(row, col) >= 0:
+                part = whole[row:row + image.shape[0],
+                             col:col + image.shape[1]]
+                part[:] = image[:part.shape[0], :part.shape[1]]
+        return whole[margin:-margin, margin:-margin]
 
     # Images in memory
 
@@ -155,11 +192,16 @@ class ImageCache:
         name = None if position is None else position.name
         for key in [k for k in self._frames if name in (None, k[0])]:
             self.n_bytes -= self._frames.pop(key).nbytes
-        for index in (self._limits, self._saved):
+        for index in (self._limits, self._saved, self._whole):
             for key in [k for k in index if name in (None, k[0])]:
                 del index[key]
 
     # Images on disk
+
+    def use_folder(self, folder):
+        """Change where images are saved on disk"""
+        self.folder = Path(folder)
+        self._saved.clear()
 
     def _path(self, position, channel):
         return (self.folder / quote(position.name, safe=' ')

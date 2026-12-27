@@ -28,12 +28,18 @@
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 # IN THE SOFTWARE.
 """Entry point for the `baby-gui` command"""
+import argparse
 import sys
 
 from ..errors import MissingDependency
 
 
 def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog='baby-gui', description='Graphical interface for BABY')
+    parser.add_argument('experiment', nargs='?',
+                        help='folder of an experiment to curate')
+    args, qt_args = parser.parse_known_args(argv)
     try:
         from . import qt  # must come before any other Qt import
     except MissingDependency as err:
@@ -41,9 +47,12 @@ def main(argv=None):
     from qtpy.QtWidgets import QApplication
     from .ui.main import MainWindow
 
-    app = QApplication.instance() or QApplication(argv or sys.argv)
+    app = QApplication.instance() or QApplication(
+        sys.argv[:1] + qt_args)
     window = MainWindow()
     window.show()
+    if args.experiment:
+        window.curate(args.experiment)
     return app.exec()
 
 

@@ -66,8 +66,8 @@ BABY can make use of Metal on M1/M2 Macs by following the instructions
 ### Desktop application
 
 A desktop application for creating, curating and processing experiments is
-under development. At present it only opens an empty window. It needs Python
-3.10 or 3.11 and one of the Qt bindings, PySide6 or PyQt6:
+under development. At present it can be used to curate converted experiments. It
+needs Python 3.10 or 3.11 and one of the Qt bindings, PySide6 or PyQt6:
 
 ```bash
 > pip install "baby-seg[gui,pyside6]"  # or "baby-seg[gui,pyqt6]"
@@ -86,7 +86,11 @@ you must have [uv](https://docs.astral.sh/uv) installed:
 ```
 
 Please check the conversion report that this prints, as the converter has not
-yet been tested on real experiments.
+yet been tested on real experiments. Then open the converted folder from the
+application, or directly using `baby-gui path/to/converted/folder`. If images
+have moved, you will be asked for their new location. Edits are saved when you
+change position or close the window, and there is no undo, so keep a copy of the
+converted folder if in doubt.
 
 
 ### For developers

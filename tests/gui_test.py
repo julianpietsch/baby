@@ -104,5 +104,5 @@ def test_main_opens_window(qt_api):
         app.quit()
 
     QTimer.singleShot(0, check)
-    assert main() == 0
+    assert main([]) == 0
     assert shown == ['BABY']

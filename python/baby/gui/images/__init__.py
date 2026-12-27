@@ -33,8 +33,8 @@ Everything here can be used without a display. Positions, channels, z sections
 and frames are all indexed from 0, and images have shape (rows, columns, z).
 """
 from .cache import ImageCache
-from .readers import ImageReader, open_file, open_images
+from .readers import ImageReader, open_file, open_images, relocate
 from .transform import crop, transform_image
 
 __all__ = ['ImageCache', 'ImageReader', 'crop', 'open_file', 'open_images',
-           'transform_image']
+           'relocate', 'transform_image']
