@@ -62,6 +62,7 @@ bioformats = ["bioio-bioformats"]
 baby-gui = "baby.gui.app:main"
 
 [project.scripts]
+baby-gui-convert = "baby.gui.convert.cli:main"
 baby-fit-grs = "baby.postprocessing:main"
 baby-phone = "baby.server:main"
 baby-race = "baby.speed_tests:main"

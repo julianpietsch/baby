@@ -9,6 +9,7 @@ https://doi.org/10.7554/eLife.79812
 The MIT License (MIT)
 
 Copyright (c) Julian Pietsch, Alán Muñoz and Diane Adjavon 2023
+Copyright (c) 2014, Peter Swain (parts of the desktop application)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

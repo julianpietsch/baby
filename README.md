@@ -77,6 +77,17 @@ under development. At present it only opens an empty window. It needs Python
 If both bindings are installed, then PySide6 is used unless you set the
 environment variable `QT_API=pyqt6`.
 
+Experiments saved by the Matlab GUI can be converted for use with this
+application. The original files are not changed, and Matlab is not needed, but
+you must have [uv](https://docs.astral.sh/uv) installed:
+
+```bash
+> baby-gui-convert path/to/folder/containing/cExperiment
+```
+
+Please check the conversion report that this prints, as the converter has not
+yet been tested on real experiments.
+
 
 ### For developers
 

@@ -29,6 +29,7 @@ matrix.sklearn.dependencies = [
 [envs.test_gui]
 template = "test"
 features = ["gui"]
+extra-dependencies = ["uv"]
 [envs.test_gui.env-vars]
 QT_QPA_PLATFORM = "offscreen"
 [[envs.test_gui.matrix]]
