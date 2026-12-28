@@ -28,8 +28,10 @@
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 # IN THE SOFTWARE.
 """Tests for segmentation and tracking of cells in the GUI"""
+import gc
 import os
 import shutil
+import threading
 import time
 from importlib.util import find_spec
 from pathlib import Path
@@ -568,8 +570,6 @@ def test_retrack_dialog(window, crawler, reader, monkeypatch):
 @needs_qt
 def test_worker(window):
     """Errors and results come from another thread"""
-    import threading
-
     from baby.gui.ui.progress import run_steps
 
     threads = []
@@ -586,3 +586,31 @@ def test_worker(window):
     assert window.messages.pop() == 'no'
     with pytest.raises(ZeroDivisionError):
         run_steps(window, 'Test', steps(ZeroDivisionError()), 1)
+
+
+@needs_qt
+def test_collects_garbage_in_main_thread(window):
+    """PyQt can otherwise crash while windows are being deleted"""
+    from baby.gui.ui.progress import run_steps
+    threads = []
+
+    def record(phase, info):
+        threads.append(threading.current_thread())
+
+    def steps():
+        end = time.monotonic() + .4
+        while time.monotonic() < end:
+            cycle = []
+            cycle.append(cycle)
+        yield
+
+    limits = gc.get_threshold()
+    gc.set_threshold(50, 5, 5)
+    gc.callbacks.append(record)
+    try:
+        assert run_steps(window, 'Test', steps(), 1)
+    finally:
+        gc.callbacks.remove(record)
+        gc.set_threshold(*limits)
+    assert set(threads) == {threading.main_thread()}
+    assert gc.isenabled()

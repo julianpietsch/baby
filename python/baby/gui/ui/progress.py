@@ -28,6 +28,9 @@
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 # IN THE SOFTWARE.
 """Long tasks in another thread, with a window to show their progress"""
+import gc
+from contextlib import contextmanager
+
 from qtpy.QtCore import (QEventLoop, QObject, QSize, Qt, QThread, QTimer,
                          Signal)
 from qtpy.QtWidgets import (QDialog, QHBoxLayout, QLabel, QMessageBox,
@@ -124,6 +127,34 @@ class PreviewProgress(QDialog):
                 size - QSize(20, 40)))
 
 
+@contextmanager
+def collect_here():
+    """Only let this thread collect garbage
+
+    PyQt can otherwise crash if this happens in another thread, as it looks
+    at connections to signals that Qt may be in the middle of deleting.
+    """
+    def collect():
+        counts, limits = gc.get_count(), gc.get_threshold()
+        for generation in (2, 1, 0):
+            if 0 < limits[generation] < counts[generation]:
+                gc.collect(generation)
+                break
+
+    enabled = gc.isenabled()
+    gc.disable()
+    timer = QTimer()
+    if enabled:
+        timer.timeout.connect(collect)
+        timer.start(100)
+    try:
+        yield
+    finally:
+        timer.stop()
+        if enabled:
+            gc.enable()
+
+
 def run_steps(parent, text, steps, total, errors=ERRORS, dialog=None):
     """Run a generator in another thread, showing progress
 
@@ -145,50 +176,54 @@ def run_steps(parent, text, steps, total, errors=ERRORS, dialog=None):
         Whether it finished. If not, the user has cancelled, or has been shown
         a message with the error.
     """
-    worker = Worker(steps)
-    waiting = QEventLoop()
-    worker.finished.connect(waiting.quit)
-    worker.start()
-    if dialog is None:
-        # Most tasks are short. Any clicks have to wait until the end.
-        QTimer.singleShot(DELAY, waiting.quit)
-        waiting.exec(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
-    if not worker.isFinished():
+    with collect_here():
+        worker = Worker(steps)
+        waiting = QEventLoop()
+        worker.finished.connect(waiting.quit)
+        worker.start()
         if dialog is None:
-            dialog = QProgressDialog(text, 'Cancel', 0, total, parent)
-            dialog.setAutoReset(False)
-            dialog.setAutoClose(False)
-        shown = None
-
-        def update():
-            nonlocal shown
-            if dialog.wasCanceled():
-                worker.stopping = True
-                return
-            item = worker.latest
-            n = item * total if isinstance(item, float) else worker.n
-            dialog.setValue(int(min(n, total)))
-            if item is not shown and hasattr(dialog, 'show_item'):
-                shown = item
-                dialog.show_item(item)
-
-        def cancel():
-            worker.stopping = True
-            dialog.setLabelText('Cancelling...')
-            dialog.show()  # until the present step has finished
-
-        dialog.canceled.connect(cancel)
-        dialog.setWindowModality(Qt.WindowModality.WindowModal)
-        dialog.show()
-        timer = QTimer()
-        timer.timeout.connect(update)
-        timer.start(50)
+            # Most tasks are short. Any clicks have to wait until the end.
+            delay = QTimer(singleShot=True)
+            delay.timeout.connect(waiting.quit)
+            delay.start(DELAY)
+            waiting.exec(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+            delay.stop()
         if not worker.isFinished():
-            waiting.exec()
-        timer.stop()
-        update()
-        dialog.canceled.disconnect(cancel)
-    worker.wait()
+            if dialog is None:
+                dialog = QProgressDialog(text, 'Cancel', 0, total, parent)
+                dialog.setAutoReset(False)
+                dialog.setAutoClose(False)
+            shown = None
+
+            def update():
+                nonlocal shown
+                if dialog.wasCanceled():
+                    worker.stopping = True
+                    return
+                item = worker.latest
+                n = item * total if isinstance(item, float) else worker.n
+                dialog.setValue(int(min(n, total)))
+                if item is not shown and hasattr(dialog, 'show_item'):
+                    shown = item
+                    dialog.show_item(item)
+
+            def cancel():
+                worker.stopping = True
+                dialog.setLabelText('Cancelling...')
+                dialog.show()  # until the present step has finished
+
+            dialog.canceled.connect(cancel)
+            dialog.setWindowModality(Qt.WindowModality.WindowModal)
+            dialog.show()
+            timer = QTimer()
+            timer.timeout.connect(update)
+            timer.start(50)
+            if not worker.isFinished():
+                waiting.exec()
+            timer.stop()
+            update()
+            dialog.canceled.disconnect(cancel)
+        worker.wait()
     if dialog is not None:
         dialog.hide()
         dialog.deleteLater()
