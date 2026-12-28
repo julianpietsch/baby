@@ -32,7 +32,11 @@ from pathlib import Path
 
 import numpy as np
 
-from ..images import crop
+from baby.errors import BadParam
+
+from ..images import ImageCache, crop
+from .lineage import current_daughters
+from .log import protocol
 
 
 def export_stack(cache, position, channel, frame, trap, folder):
@@ -59,3 +63,143 @@ def export_stack(cache, position, channel, frame, trap, folder):
         'pixel_size': cache.experiment.pixel_size},
         layout=(1, stack.shape[2]))
     return path
+
+
+def _check_intensities(experiment, position, channels):
+    """Images for training must have the original size and intensities"""
+    transform = position.transform or experiment.transform
+    for channel in channels:
+        if experiment.channels.index(channel) in transform.flat_fields:
+            raise BadParam('{} has a flat field correction, which changes '
+                           'its intensities'.format(channel))
+    if transform.scaled_shape not in (None, transform.raw_shape):
+        raise BadParam('Images of {} have been resized'.format(position.name))
+
+
+def export_training(experiment, reader, folder, channels=('Brightfield',),
+                    mark='isCurated', indices=None, traps=None, frames=None,
+                    items=None, pixel_size=None, weight=None, focus=False):
+    """Save images and outlines of traps, yielding after each
+
+    These are for training with `baby.io.load_paired_images` and
+    `baby.training`. Positions, traps and time points are numbered from 1 in
+    the names of files and their metadata.
+
+    Args:
+        experiment: The `Experiment`.
+        reader: From :py:func:`open_images`. Can be None without channels.
+        folder: Folder for the images.
+        channels: Names of channels, for which z sections are joined. If
+            empty, only outlines are saved.
+        mark: Export traps and time points with this mark. If None, then all
+            that have been processed.
+        indices: Limit to these indices of positions.
+        traps: Limit to these indices of traps.
+        frames: Limit to these frame indices.
+        items: Tuples of (position, trap, frame) indices, instead of using a
+            mark.
+        pixel_size: Optional size in micrometres to include.
+        weight: Optional weight to include, for training.
+        focus: Include the z section for which each cell is in focus.
+    """
+    from baby.io import save_tiled_image  # slow to import
+
+    folder, channels = Path(folder), list(channels)
+    if not folder.is_dir():
+        raise BadParam('The folder does not exist')
+    missing = set(channels) - set(experiment.channels)
+    if missing:
+        raise BadParam('The experiment does not have: {}'.format(
+            ', '.join(missing)))
+    if items is None and mark is not None:
+        if not experiment.marks.get(mark):
+            raise BadParam('Nothing has been marked as "{}"'.format(mark))
+        items = experiment.marks[mark]
+    chosen = {}
+    for i, trap, frame in items or ():
+        chosen.setdefault(i, {}).setdefault(frame, set()).add(trap)
+    cache = ImageCache(experiment, reader)
+
+    with protocol(experiment, 'exporting images',
+                  folder=folder, channels=', '.join(channels),
+                  mark=mark) as log:
+        for i in (range(len(experiment.positions)) if items is None
+                  else sorted(chosen)):
+            if indices is not None and i not in indices:
+                continue
+            position = experiment.load_position(experiment.positions[i])
+            log.position(i, position.name)
+            _check_intensities(experiment, position, channels)
+            shape = tuple(position.trap_shape if position.has_traps
+                          else position.image_shape)
+            by_frame = (dict.fromkeys(position.frames.tolist(),
+                                      range(len(position.traps)))
+                        if items is None else chosen[i])
+            daughters = {}  # current daughter by frame, for each mother
+            for frame in sorted(by_frame):
+                if frames is not None and frame not in frames:
+                    continue
+                wanted = [trap for trap in sorted(by_frame[frame])
+                          if traps is None or trap in traps]
+                if not wanted:
+                    continue
+                if channels:
+                    raw = [reader.read(i, name, frame) for name in channels]
+                    dtype = raw[0].dtype
+                    stack = np.concatenate([
+                        cache.transform(image, position, name)
+                        for image, name in zip(raw, channels)], axis=2)
+                    if dtype.kind in 'ui':
+                        limits = np.iinfo(dtype)
+                        stack = np.floor(stack + 0.5).clip(limits.min,
+                                                           limits.max)
+                    images = (np.stack([
+                        crop(stack[..., z], position.centres[frame][wanted],
+                             shape, fill=stack[..., z].mean())
+                        for z in range(stack.shape[2])], axis=-1)
+                        if position.has_traps else stack[None])
+                for n, index in enumerate(wanted):
+                    trap = position.traps[index]
+                    info = {'experimentID': experiment.id, 'position': i + 1,
+                            'trap': index + 1, 'tp': int(frame) + 1}
+                    if pixel_size:
+                        info['pixel_size'] = pixel_size
+                    path = 'pos{position:03d}_trap{trap:03d}_tp{tp:04d}_'
+                    path = str(folder / path.format(**info))
+                    if channels:
+                        name = '_'.join(channels)
+                        save_tiled_image(
+                            images[n].astype(dtype),
+                            path + name.replace('/', '_') + '.png',
+                            {**info, 'channel': name},
+                            layout=(1, images.shape[-1]))
+                    if index not in daughters:
+                        daughters[index] = {
+                            mother: current_daughters(
+                                trap, mother, position.frames)[0]
+                            for mother in set(trap.mothers.values())}
+                    outlines, details = _describe_outlines(
+                        trap, frame, shape, daughters[index], focus)
+                    if weight is not None:
+                        details['weight'] = weight
+                    save_tiled_image(outlines, path + 'segoutlines.png', {
+                        **info, 'channel': 'segoutlines', **details},
+                        layout=(1, outlines.shape[-1]))
+                    yield path
+
+
+def _describe_outlines(trap, frame, shape, daughters, focus):
+    """Outline of each cell in a trap as an image, with its metadata"""
+    cells = trap.cells.get(frame, {})
+    outlines = np.zeros((*shape, max(len(cells), 1)), dtype=bool)
+    for i, cell in enumerate(cells.values()):
+        outlines[(*np.unravel_index(cell.outline(shape), shape), i)] = True
+    buds = [daughters.get(label, {}).get(frame, 0) for label in cells]
+    details = {'cellLabels': list(cells),
+               'buds': [bud if bud in cells else 0 for bud in buds]}
+    if focus:
+        details['focusStack'] = [cell.focus + 1 for cell in cells.values()]
+        if not np.isfinite(details['focusStack']).all():
+            raise BadParam('The focus has not been annotated for all cells '
+                           'at time point {}'.format(frame + 1))
+    return outlines, details

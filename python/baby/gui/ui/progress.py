@@ -134,6 +134,8 @@ def run_steps(parent, text, steps, total, errors=ERRORS, dialog=None):
         parent: The parent window.
         text: Description for the user.
         steps: The generator. It must not use any part of the interface.
+            Each item counts as one step, unless it is a float with the
+            fraction that is done.
         total: Expected number of steps.
         errors: Types of exception to show to the user, not raise.
         dialog: A `PreviewProgress` to show straight away, in place of the
@@ -163,8 +165,9 @@ def run_steps(parent, text, steps, total, errors=ERRORS, dialog=None):
             if dialog.wasCanceled():
                 worker.stopping = True
                 return
-            dialog.setValue(min(worker.n, total))
             item = worker.latest
+            n = item * total if isinstance(item, float) else worker.n
+            dialog.setValue(int(min(n, total)))
             if item is not shown and hasattr(dialog, 'show_item'):
                 shown = item
                 dialog.show_item(item)

@@ -49,6 +49,7 @@ from ..model import Transform
 from ..processing.create import (create_experiment, find_date, open_files,
                                  open_folder)
 from .curation import CurationWindow
+from .extract import CompileDialog, ExportDialog, ExtractDialog, SelectDialog
 from .images import SLIDER
 from .locate import find_images
 from .maintain import MaintenanceButtons
@@ -290,12 +291,15 @@ class ExperimentWindow(QMainWindow):
         self.segment_button = button('Segment...')
         self.retrack_button = button('Retrack...')
         self.curate_button = button('Curate...')
-        later = [button(text) for text in ('Extract...', 'Export...')]
-        for widget in later:  # to be added
-            widget.setEnabled(False)
+        self.select_button = button('Select...')
+        self.extract_button = button('Extract...')
+        self.compile_button = button('Compile...')
+        self.export_button = button('Export...')
         buttons = [self.create_button, self.traps_button,
                    self.segment_button, self.retrack_button,
-                   self.curate_button, *later]
+                   self.curate_button, self.select_button,
+                   self.extract_button, self.compile_button,
+                   self.export_button]
         for widget in buttons:
             widget.setFixedHeight(45)
         return buttons
@@ -329,7 +333,11 @@ class ExperimentWindow(QMainWindow):
         self.create_button.clicked.connect(self.create)
         for widget, kind in ((self.traps_button, TrapsDialog),
                              (self.segment_button, SegmentDialog),
-                             (self.retrack_button, RetrackDialog)):
+                             (self.retrack_button, RetrackDialog),
+                             (self.select_button, SelectDialog),
+                             (self.extract_button, ExtractDialog),
+                             (self.compile_button, CompileDialog),
+                             (self.export_button, ExportDialog)):
             widget.clicked.connect(partial(self.process, kind))
         self.curate_button.clicked.connect(self.curate)
 
@@ -353,6 +361,8 @@ class ExperimentWindow(QMainWindow):
         self.draw_done.setEnabled(drawing)
         for widget in (self.traps_button, self.segment_button,
                        self.retrack_button, self.curate_button,
+                       self.select_button, self.extract_button,
+                       self.compile_button, self.export_button,
                        self.maintenance):
             widget.setEnabled(not new)
 

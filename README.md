@@ -65,11 +65,10 @@ BABY can make use of Metal on M1/M2 Macs by following the instructions
 
 ### Desktop application
 
-A desktop application for creating, curating and processing experiments is
-under development. At present it can create experiments from images, find and
-track traps, and curate experiments that were segmented with the Matlab GUI and
-then converted. It cannot yet segment cells or extract data. It needs Python
-3.10 or 3.11 and one of the Qt bindings, PySide6 or PyQt6:
+A desktop application can create experiments from images, segment and track
+cells, curate the results, and extract data and growth rates. It is new, so
+please check results carefully. It needs Python 3.10 or 3.11 and one of the Qt
+bindings, PySide6 or PyQt6:
 
 ```bash
 > pip install "baby-seg[gui,pyside6]"  # or "baby-seg[gui,pyqt6]"
@@ -89,6 +88,34 @@ To start from images, choose "New experiment...", then:
    rename channels and positions.
 4. *Process*: click "Create...", then "Traps..." to select traps in each position
    and track their drift. Left click adds a trap and right click removes one.
+
+Continue from the *Process* tab, in this order:
+
+1. "Segment..." finds, tracks and assigns mothers to cells, after you choose a
+   model and its channels. "Retrack..." only repeats the tracking.
+2. "Curate..." shows the cells, to correct outlines, tracks and mothers.
+3. "Select..." chooses which cells to extract, for example those present for
+   long enough. You can also select them while curating.
+4. "Extract..." measures the selected cells in each channel. To obtain growth
+   rates for daughters, these must also be selected.
+5. "Compile..." combines positions, optionally by group, and calculates growth
+   rates. Each group is saved as `chamberResults_<group>.h5`, and every field
+   can also be saved as a CSV file.
+
+"Export..." instead saves images and outlines with which to train models.
+
+The results can be loaded in Python, or by `baby-fit-grs`:
+
+```python
+from baby.gui.processing.growth import Growth
+
+results = Growth.load('path/to/experiment/chamberResults_all.h5')
+results.cells['grs']  # growth rates (cells x time points)
+results.daughters[0]['vol']  # volumes for each daughter of the first cell
+```
+
+To use Gaussian processes for growth rates, add `all` when installing, as in
+`pip install "baby-seg[gui,pyside6,all]"`.
 
 Experiments saved by the Matlab GUI can be converted for use with this
 application. The original files are not changed, and Matlab is not needed, but
