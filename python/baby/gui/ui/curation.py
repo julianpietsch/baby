@@ -46,8 +46,9 @@ from ..model.tracks import Tracks
 from ..processing.export import export_stack
 from . import controls
 from .controls import KNOTS, MODES, TRACK_SIZES, ZOOMS, ControlPanel
-from .dialogs import NormDialog, choose_items, run_steps
+from .dialogs import NormDialog, choose_items
 from .images import SLIDER, ImageStrip, Overview
+from .progress import run_steps
 from .render import (BRIGHTNESS, TRACK_COLOURS, FocusPicker, Geometry,
                      Outline, draw_overview, draw_overview_cells,
                      focus_colour, quantile_limits, scale, track_colour)

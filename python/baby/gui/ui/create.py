@@ -29,6 +29,7 @@
 # IN THE SOFTWARE.
 """Window to create an experiment, then to process it"""
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -52,6 +53,7 @@ from .images import SLIDER
 from .locate import find_images
 from .maintain import MaintenanceButtons
 from .preview import ZOOM_NAMES, ZOOMS, Canvas, Preview, brighten, largest_zoom
+from .segment import RetrackDialog, SegmentDialog
 from .traps import TrapsDialog
 from .widgets import STYLE, bold, button, checkbox, fill, item_list, menu, row
 
@@ -285,14 +287,15 @@ class ExperimentWindow(QMainWindow):
     def _process_tab(self):
         self.create_button = button('Create...')
         self.traps_button = button('Traps...')
+        self.segment_button = button('Segment...')
+        self.retrack_button = button('Retrack...')
         self.curate_button = button('Curate...')
-        later = [button(text) for text in (
-            'Segment...', 'Retrack...', 'Extract...', 'Export...')]
+        later = [button(text) for text in ('Extract...', 'Export...')]
         for widget in later:  # to be added
             widget.setEnabled(False)
-        segment, retrack, extract, export = later
-        buttons = [self.create_button, self.traps_button, segment, retrack,
-                   self.curate_button, extract, export]
+        buttons = [self.create_button, self.traps_button,
+                   self.segment_button, self.retrack_button,
+                   self.curate_button, *later]
         for widget in buttons:
             widget.setFixedHeight(45)
         return buttons
@@ -324,7 +327,10 @@ class ExperimentWindow(QMainWindow):
         self.group_table.itemChanged.connect(self._rename_group)
 
         self.create_button.clicked.connect(self.create)
-        self.traps_button.clicked.connect(self.process_traps)
+        for widget, kind in ((self.traps_button, TrapsDialog),
+                             (self.segment_button, SegmentDialog),
+                             (self.retrack_button, RetrackDialog)):
+            widget.clicked.connect(partial(self.process, kind))
         self.curate_button.clicked.connect(self.curate)
 
     def _enable(self):
@@ -345,7 +351,8 @@ class ExperimentWindow(QMainWindow):
         self.draw_trap.setEnabled(new and has_images and not drawing
                                   and self.use_traps.isChecked())
         self.draw_done.setEnabled(drawing)
-        for widget in (self.traps_button, self.curate_button,
+        for widget in (self.traps_button, self.segment_button,
+                       self.retrack_button, self.curate_button,
                        self.maintenance):
             widget.setEnabled(not new)
 
@@ -854,13 +861,14 @@ class ExperimentWindow(QMainWindow):
         return (self.curation is None or not self.curation.isVisible()
                 or self.curation.close())
 
-    def process_traps(self):
+    def process(self, kind, *_):
+        """Show the dialog for a step of processing"""
         if not self.close_curation():
             return
         try:
-            dialog = TrapsDialog(self, self.experiment, self.reader)
+            dialog = kind(self, self.experiment, self.reader)
         except ERRORS as err:
-            self._error('Traps', err)
+            self._error(kind.title, err)
             return
         dialog.exec()
         dialog.deleteLater()

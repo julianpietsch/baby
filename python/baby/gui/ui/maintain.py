@@ -37,8 +37,9 @@ from qtpy.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFileDialog,
 from ...errors import BadFile, BadParam
 from ..images.readers import read_image
 from ..processing import maintain
-from .dialogs import choose_items, run_steps
+from .dialogs import choose_items
 from .locate import choose_images
+from .progress import run_steps
 from .widgets import button, fill
 
 ERRORS = (OSError, BadFile, BadParam, KeyError, ValueError)

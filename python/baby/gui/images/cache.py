@@ -89,10 +89,14 @@ class ImageCache:
             if projection == 'sum':
                 raw = raw.astype(float)
             raw = getattr(np, projection)(raw, axis=2, keepdims=True)
-        image = transform_image(
+        image = self.transform(raw, position, channel)
+        return image[..., 0] if projection else image
+
+    def transform(self, raw, position, channel):
+        """Transform a raw image with shape (rows, columns, z)"""
+        return transform_image(
             raw, position.transform or self.experiment.transform,
             self.experiment.channels.index(channel), position.image_shape)
-        return image[..., 0] if projection else image
 
     def _load(self, position, channel, frame):
         image = self.whole(position, channel, frame)

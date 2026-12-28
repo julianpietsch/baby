@@ -69,14 +69,26 @@ class Canvas(QWidget):
         self.selection = None  # likewise, while drawing
         self._start = None
 
-    def set_image(self, image, zoom):
-        """Display an image after scaling from its minimum to maximum"""
+    def set_image(self, image, zoom, outlines=None):
+        """Display an image after scaling from its minimum to maximum
+
+        Args:
+            image: The image.
+            zoom: Pixels of the screen for each of the image.
+            outlines: Rows and columns of pixels to show in green.
+        """
         low, high = float(image.min()), float(image.max())
         pixels = np.rint((image - low) * 255 / max(high - low, 1e-9)
                          ).astype('uint8')
         rows, columns = pixels.shape
-        self.image = QImage(pixels.tobytes(), columns, rows, columns,
-                            QImage.Format.Format_Grayscale8).copy()
+        if outlines is None:
+            self.image = QImage(pixels.tobytes(), columns, rows, columns,
+                                QImage.Format.Format_Grayscale8).copy()
+        else:
+            pixels = np.repeat(pixels[..., None], 3, axis=2)
+            pixels[outlines] = 0, 255, 0
+            self.image = QImage(pixels.tobytes(), columns, rows, 3 * columns,
+                                QImage.Format.Format_RGB888).copy()
         self.zoom = zoom
         self.setFixedSize(self.sizeHint())
         self.update()

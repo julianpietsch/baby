@@ -30,10 +30,8 @@
 """Windows for selecting traps and tracking their drift"""
 import numpy as np
 from qtpy.QtCore import QSize, Qt
-from qtpy.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
-                            QDialogButtonBox, QFormLayout, QHBoxLayout,
-                            QLabel, QListWidget, QMessageBox, QSpinBox,
-                            QVBoxLayout)
+from qtpy.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+                            QHBoxLayout, QLabel, QMessageBox, QVBoxLayout)
 
 from ...errors import BadParam
 from ..images import ImageCache
@@ -43,8 +41,9 @@ from ..processing.maintain import (reset_progress, set_frames,
 from ..processing.traps import (Margins, correlation, find_traps, has_cells,
                                 set_traps, snap_to_trap, total_drift,
                                 track_traps)
-from .dialogs import run_steps
 from .preview import ZOOMS, Preview, brighten, largest_zoom
+from .process import ProcessDialog
+from .progress import run_steps
 
 HELP = '''Traps are shown by brighter squares. They were found from their \
 similarity to the template.
@@ -156,44 +155,17 @@ class TrapSelector(QDialog):
             super().keyPressEvent(event)
 
 
-class TrapsDialog(QDialog):
-    """Options for selecting traps, tracking drift and the time range
-
-    Args:
-        parent: The parent window.
-        experiment: The `Experiment`.
-        reader: From :py:func:`open_images`.
-    """
+class TrapsDialog(ProcessDialog):
+    """Options for selecting traps, tracking drift and the time range"""
+    title = 'Select and track traps'
 
     def __init__(self, parent, experiment, reader):
-        super().__init__(parent)
-        self.setWindowTitle('Select and track traps')
-        self.experiment, self.reader = experiment, reader
-        self.positions = QListWidget()
-        self.positions.setSelectionMode(
-            QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.positions.addItems(experiment.positions)
-        self.positions.selectAll()
+        super().__init__(parent, experiment, reader)
         self.channel = QComboBox()
         self.channel.addItems(experiment.channels)
         self.channel.setCurrentIndex(
             -1 if experiment.trap_channel is None
             else experiment.trap_channel)
-        n_frames = max(reader.shape(i).frames
-                       for i in range(len(experiment.positions)))
-        self.first, self.last = QSpinBox(), QSpinBox()
-        frames = experiment.to_process
-        for widget, value in zip((self.first, self.last), (
-                (frames[0], frames[-1]) if len(frames)
-                else (0, n_frames - 1))):
-            widget.setRange(1, n_frames)
-            widget.setValue(int(value) + 1)
-        times = QHBoxLayout()
-        times.addWidget(self.first)
-        times.addWidget(QLabel('to'))
-        times.addWidget(self.last)
-        times.addStretch(1)
-
         self.select = QCheckBox('Select traps at the first time point')
         self.edges = QCheckBox('Do not detect traps near the edges')
         self.lost = QCheckBox('Nor those that will drift out of the image, '
@@ -206,23 +178,14 @@ class TrapsDialog(QDialog):
         self.select.toggled.connect(self._update)
         self.track.toggled.connect(self._update)
         self.edges.toggled.connect(self._update)
-        buttons = QDialogButtonBox()
-        self.run_button = buttons.addButton(
-            'Run', QDialogButtonBox.ButtonRole.ActionRole)
-        self.run_button.clicked.connect(self.run)
-        buttons.addButton(QDialogButtonBox.StandardButton.Close)
-        buttons.rejected.connect(self.reject)
-
-        form = QFormLayout(self)
-        form.addRow('Positions:', self.positions)
-        form.addRow('Channel:', self.channel)
-        form.addRow('Time points:', times)
-        form.addRow(self.select)
-        form.addRow('', self.edges)
-        form.addRow('', self.lost)
-        form.addRow(self.track)
-        form.addRow('', self.keep)
-        form.addRow(buttons)
+        self.form.addRow('Channel:', self.channel)
+        self.add_frames()
+        self.form.addRow(self.select)
+        self.form.addRow('', self.edges)
+        self.form.addRow('', self.lost)
+        self.form.addRow(self.track)
+        self.form.addRow('', self.keep)
+        self.finish()
         self._update()
         self.resize(420, 480)
 
@@ -237,46 +200,18 @@ class TrapsDialog(QDialog):
         self.keep.setEnabled(self.track.isChecked()
                              and not self.select.isChecked())
 
-    @property
-    def indices(self):
-        """Indices of the chosen positions"""
-        return [i for i in range(self.positions.count())
-                if self.positions.item(i).isSelected()]
-
-    def _load(self, index):
-        return self.experiment.load_position(self.experiment.positions[index])
-
     def _confirm(self, names):
         """Check before any cells are lost"""
-        return QMessageBox.warning(
-            self, 'Remove cells?',
-            'This will permanently remove all cells from: {}.\n\n'
-            'Continue?'.format(', '.join(names)),
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
-
-    def run(self):
-        """Do everything that is ticked, returning whether it finished"""
-        try:
-            finished = self._run()
-        except (OSError, BadParam, KeyError, ValueError) as err:
-            QMessageBox.critical(self, self.windowTitle(), str(err))
-            return False
-        if finished:
-            self.accept()
-        return finished
+        return self.ask('Remove cells?', 'This will permanently remove all '
+                        'cells from: {}.'.format(', '.join(names)))
 
     def _run(self):
         experiment, indices = self.experiment, self.indices
-        if not indices:
-            raise BadParam('Choose at least one position')
-        first, last = self.first.value() - 1, self.last.value() - 1
-        if first > last:
-            raise BadParam('The first time point must not be after the last')
-        if (not np.array_equal(experiment.to_process,
-                               np.arange(first, last + 1))
+        frames = self.frames
+        if (not np.array_equal(experiment.to_process, frames)
                 and not run_steps(self, 'Setting time points...',
-                                  set_frames(experiment, first, last),
+                                  set_frames(experiment, frames[0],
+                                             frames[-1]),
                                   len(experiment.positions))):
             return False
         if not experiment.has_traps:

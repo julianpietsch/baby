@@ -28,15 +28,10 @@
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 # IN THE SOFTWARE.
 """Small dialogs used for curation"""
-from contextlib import contextmanager
-
 from qtpy.QtCore import Qt
 from qtpy.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
                             QGridLayout, QHBoxLayout, QLabel, QListWidget,
-                            QMessageBox, QProgressDialog, QSlider,
-                            QVBoxLayout)
-
-from ...errors import BadFile, BadParam
+                            QSlider, QVBoxLayout)
 
 
 def choose_items(parent, title, items, chosen=(), several=False):
@@ -114,45 +109,3 @@ class NormDialog(QDialog):
         self.limits[self.channels.currentItem().text()] = tuple(
             slider.value() / 1000 for slider in self.sliders)
         self.changed()
-
-
-@contextmanager
-def progress(parent, text, total):
-    """Shows progress, giving a function to report the number done
-
-    The function returns False once the user has cancelled.
-    """
-    dialog = QProgressDialog(text, 'Cancel', 0, total, parent)
-    dialog.setWindowModality(Qt.WindowModality.WindowModal)
-    dialog.setMinimumDuration(500)
-
-    def update(n):
-        dialog.setValue(n)
-        return not dialog.wasCanceled()
-
-    try:
-        yield update
-    finally:
-        dialog.close()
-        dialog.deleteLater()
-
-
-def run_steps(parent, text, steps, total,
-              errors=(OSError, BadFile, BadParam, KeyError, IndexError,
-                      ValueError)):
-    """Run a generator with a progress bar
-
-    Returns:
-        Whether it finished. If not, the user has cancelled, or has been shown
-        a message with the error.
-    """
-    try:
-        with progress(parent, text, total) as update:
-            for i, _ in enumerate(steps):
-                if not update(i + 1):
-                    steps.close()
-                    return False
-    except errors as err:
-        QMessageBox.critical(parent, text, str(err))
-        return False
-    return True
