@@ -635,6 +635,19 @@ def test_focus_annotation(window):
     assert not c.focus_mode.isEnabled() and not c.focus_mode.isChecked()
 
 
+def test_shuffle_colours(window):
+    before = window._colours()
+    strip = window.strip.image.image.copy()
+    QTest.mouseClick(window.controls.shuffle_colours, Button.LeftButton)
+    after = window._colours()
+    assert before.keys() == after.keys() and before != after
+    assert len(set(after.values())) == len(after)
+    assert not np.array_equal(window.strip.image.image, strip)
+    window.change_trap(1)
+    window.change_trap(0)
+    assert window._colours() == after
+
+
 def test_normalisation(window, monkeypatch):
     before = window.strip.image.image.copy()
     window.controls.auto_norm.click()

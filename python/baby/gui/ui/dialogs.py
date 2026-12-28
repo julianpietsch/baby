@@ -33,7 +33,10 @@ from contextlib import contextmanager
 from qtpy.QtCore import Qt
 from qtpy.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox,
                             QGridLayout, QHBoxLayout, QLabel, QListWidget,
-                            QProgressDialog, QSlider, QVBoxLayout)
+                            QMessageBox, QProgressDialog, QSlider,
+                            QVBoxLayout)
+
+from ...errors import BadFile, BadParam
 
 
 def choose_items(parent, title, items, chosen=(), several=False):
@@ -132,3 +135,24 @@ def progress(parent, text, total):
     finally:
         dialog.close()
         dialog.deleteLater()
+
+
+def run_steps(parent, text, steps, total,
+              errors=(OSError, BadFile, BadParam, KeyError, IndexError,
+                      ValueError)):
+    """Run a generator with a progress bar
+
+    Returns:
+        Whether it finished. If not, the user has cancelled, or has been shown
+        a message with the error.
+    """
+    try:
+        with progress(parent, text, total) as update:
+            for i, _ in enumerate(steps):
+                if not update(i + 1):
+                    steps.close()
+                    return False
+    except errors as err:
+        QMessageBox.critical(parent, text, str(err))
+        return False
+    return True

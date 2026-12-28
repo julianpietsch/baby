@@ -651,10 +651,11 @@ class JoinedReader(ImageReader):
     Args:
         sources: A tuple of the reader and its position index for each position.
         positions: Names of positions, if different from those of the readers.
+        labels: Dict with replacements for the names of any channels.
     """
 
-    def __init__(self, sources, positions=None):
-        self._sources = list(sources)
+    def __init__(self, sources, positions=None, labels=None):
+        self._sources, self._labels = list(sources), dict(labels or {})
         self.positions = list(positions or unique_names(
             [reader.positions[i] for reader, i in self._sources]))
         self.pixel_size = self._sources[0][0].pixel_size
@@ -665,7 +666,7 @@ class JoinedReader(ImageReader):
 
     def channels(self, position):
         reader, i = self._sources[position]
-        return reader.channels(i)
+        return [self._labels.get(name, name) for name in reader.channels(i)]
 
     def times(self, position):
         reader, i = self._sources[position]
@@ -804,18 +805,21 @@ def open_images(experiment):
     """
     source = experiment.source
     kind, positions = source.get('type'), experiment.positions
+    labels = source.get('channel_labels')
     if kind == 'fileseries':
         reader = FileSeriesReader(source['root'], **{
             MATLAB_ARGUMENTS.get(name, name): value
             for name, value in (source.get('reader') or {}).items()
             if value is not None})
-        missing = set(positions) - set(reader.positions)
+        # Positions can be renamed
+        folders = source.get('positions') or positions
+        missing = set(folders) - set(reader.positions)
         if missing:
             reader.close()
             raise BadFile('no images found for: ' + ', '.join(sorted(missing)))
         return JoinedReader(
-            [(reader, reader.positions.index(name)) for name in positions],
-            positions)
+            [(reader, reader.positions.index(name)) for name in folders],
+            positions, labels)
     if kind == 'folder':
         root = Path(source.get('root') or '')
         return ListedFilesReader(
@@ -838,7 +842,7 @@ def open_images(experiment):
             sources = [(stacked, i) for i in series]
         else:
             sources = [(readers[path], i) for path, i in zip(files, series)]
-        return JoinedReader(sources, positions)
+        return JoinedReader(sources, positions, labels)
     except Exception:
         for reader in readers.values():
             reader.close()

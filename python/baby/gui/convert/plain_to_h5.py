@@ -36,7 +36,6 @@ import re
 import shutil
 from collections import Counter
 from dataclasses import replace
-from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 import numpy as np
@@ -48,6 +47,7 @@ from baby.errors import BadFile
 from ..model import (BudProbs, Cell, Experiment, Position, Transform, Trap,
                      outlines)
 from ..model.store import atomic_write, put, put_tree
+from ..processing.create import parse_id
 from .structs import EMPTY, dense, is_empty, structs, to_python
 
 COUNTS = ('cells', 'tracks', 'mothers', 'selected', 'original cells',
@@ -426,30 +426,6 @@ def relative_to(path, root):
         return kind(path).relative_to(kind(root)).as_posix()
     except ValueError:
         return path
-
-
-def parse_id(path):
-    """Generate an ID from the path to a Swain Lab acquisition file"""
-    pattern = (r'[/\\]Swain Lab[/\\](?P<user>[^/\\]+)[/\\]RAW DATA[/\\]'
-               r'(?P<year>\d+)[/\\](?P<month>\w+)[/\\](?P<day>\d+)[^/\\]*'
-               r'[/\\](?P<name>.*)[/\\].*$')
-    match = re.search(pattern, path)
-    if not match:
-        return path
-    microscope = re.search(r'AcquisitionData([^/\\]+)$', path[:match.start()])
-    if microscope:
-        microscope = microscope[1]
-    else:
-        try:
-            taken = datetime.strptime(
-                '{year}-{month}-{day}'.format(**match.groupdict()), '%Y-%b-%d')
-        except ValueError:
-            return path
-        if taken >= datetime(2015, 5, 5):
-            return path
-        microscope = 'Batman'
-    return '{user}_{0}_{year}_{month}_{day}_{name}'.format(
-        microscope, **match.groupdict())
 
 
 def get_times(metadata, positions):

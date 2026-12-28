@@ -66,8 +66,10 @@ BABY can make use of Metal on M1/M2 Macs by following the instructions
 ### Desktop application
 
 A desktop application for creating, curating and processing experiments is
-under development. At present it can be used to curate converted experiments. It
-needs Python 3.10 or 3.11 and one of the Qt bindings, PySide6 or PyQt6:
+under development. At present it can create experiments from images, find and
+track traps, and curate experiments that were segmented with the Matlab GUI and
+then converted. It cannot yet segment cells or extract data. It needs Python
+3.10 or 3.11 and one of the Qt bindings, PySide6 or PyQt6:
 
 ```bash
 > pip install "baby-seg[gui,pyside6]"  # or "baby-seg[gui,pyqt6]"
@@ -76,6 +78,17 @@ needs Python 3.10 or 3.11 and one of the Qt bindings, PySide6 or PyQt6:
 
 If both bindings are installed, then PySide6 is used unless you set the
 environment variable `QT_API=pyqt6`.
+
+To start from images, choose "New experiment...", then:
+
+1. *Files*: choose where to save the results, and add ND2 or TIFF files, or a
+   folder with a separate file for each image. Set any flip and rotation.
+2. *Traps*: if there are traps, tick "Use traps?", click "Draw trap..." and drag
+   a rectangle around one that is typical.
+3. *Metadata*: check the date, pixel size and time interval, and optionally
+   rename channels and positions.
+4. *Process*: click "Create...", then "Traps..." to select traps in each position
+   and track their drift. Left click adds a trap and right click removes one.
 
 Experiments saved by the Matlab GUI can be converted for use with this
 application. The original files are not changed, and Matlab is not needed, but
@@ -86,8 +99,8 @@ you must have [uv](https://docs.astral.sh/uv) installed:
 ```
 
 Please check the conversion report that this prints, as the converter has not
-yet been tested on real experiments. Then open the converted folder from the
-application, or directly using `baby-gui path/to/converted/folder`. If images
+yet been tested on real experiments. You can also run it from the application.
+Then open the converted folder from the application, or directly using `baby-gui path/to/converted/folder`. If images
 have moved, you will be asked for their new location. Edits are saved when you
 change position or close the window, and there is no undo, so keep a copy of the
 converted folder if in doubt.

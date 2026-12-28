@@ -46,11 +46,11 @@ from ..model.tracks import Tracks
 from ..processing.export import export_stack
 from . import controls
 from .controls import KNOTS, MODES, TRACK_SIZES, ZOOMS, ControlPanel
-from .dialogs import NormDialog, choose_items, progress
+from .dialogs import NormDialog, choose_items, run_steps
 from .images import SLIDER, ImageStrip, Overview
-from .render import (BRIGHTNESS, FocusPicker, Geometry, Outline,
-                     draw_overview, draw_overview_cells, focus_colour,
-                     quantile_limits, scale, track_colour)
+from .render import (BRIGHTNESS, TRACK_COLOURS, FocusPicker, Geometry,
+                     Outline, draw_overview, draw_overview_cells,
+                     focus_colour, quantile_limits, scale, track_colour)
 from .trackplot import TrackPlot
 
 IMAGE_ERRORS = (OSError, BadFile, BadParam, KeyError, IndexError, ValueError)
@@ -102,6 +102,7 @@ class CurationWindow(QMainWindow):
         self.label = None  # of the active cell
         self.shift = 0  # column for editing, relative to the current time
         self.zoom_centre = None
+        self.palette = TRACK_COLOURS
         self.norm = {}  # display limits by channel, relative to the usual
         self.unsaved_position = self.unsaved_experiment = False
         self._drag = None  # state at the start of dragging a handle
@@ -227,6 +228,7 @@ class CurationWindow(QMainWindow):
         c.adjust_norm.clicked.connect(self.adjust_norm)
         c.track_mode.currentIndexChanged.connect(self.refresh_plot)
         c.track_size.currentIndexChanged.connect(self._change_layout)
+        c.shuffle_colours.clicked.connect(self.shuffle_colours)
         c.overview_from_cache.toggled.connect(self.refresh_overview)
         c.orphans.toggled.connect(self.refresh_plot)
         c.arrows.toggled.connect(self.refresh_strip)
@@ -653,11 +655,17 @@ class CurationWindow(QMainWindow):
         self.refresh_overview()
         self.refresh_plot()
 
+    def shuffle_colours(self):
+        """Give each track a different colour until the window is closed"""
+        self.palette = np.random.default_rng().permutation(self.palette)
+        self.refresh()
+
     def _colours(self):
         """Colour of each cell for the current mode"""
         mode, labels = self.mode, self.tracks.labels
         if mode in ('setactive', 'removeoutline', 'breaktracks'):
-            return {label: track_colour(label) for label in labels}
+            return {label: track_colour(label, self.palette)
+                    for label in labels}
         if mode in ('selectcells', 'selectlineages'):
             return {label: GREEN if label in self.trap.selected else RED
                     for label in labels}
@@ -1153,23 +1161,10 @@ class CurationWindow(QMainWindow):
 
     # Image cache
 
-    def _run(self, text, steps, total):
-        """Run a generator with a progress bar, returning if it finished"""
-        try:
-            with progress(self, text, total) as update:
-                for i, _ in enumerate(steps):
-                    if not update(i + 1):
-                        steps.close()
-                        return False
-        except IMAGE_ERRORS as err:
-            QMessageBox.critical(self, text, str(err))
-            return False
-        return True
-
     def preload(self):
         steps = (n for channel in self.channels for n
                  in self.cache.preload(self.position, channel, self.frames))
-        self._run('Preloading images...', steps,
+        run_steps(self, 'Preloading images...', steps,
                   len(self.channels) * len(self.frames))
         self.refresh_strip()
 
@@ -1223,7 +1218,7 @@ class CurationWindow(QMainWindow):
         """Save images for the current position and channels"""
         steps = (n for channel in self.channels
                  for n in self.cache.save(self.position, channel))
-        if self._run('Saving images...', steps,
+        if run_steps(self, 'Saving images...', steps,
                      len(self.channels) * len(self.position.frames)):
             self.message('Images saved to {}'.format(self.cache.folder))
         self.refresh_strip()

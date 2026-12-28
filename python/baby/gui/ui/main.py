@@ -27,56 +27,96 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 # IN THE SOFTWARE.
-"""Main application window"""
+"""Window from which to start"""
 from pathlib import Path
 
 from qtpy.QtWidgets import (QFileDialog, QMainWindow, QMessageBox,
                             QPushButton, QVBoxLayout, QWidget)
 
-from ...errors import BadFile, BadParam, MissingDependency
-from ..images import ImageCache, open_images, relocate
+from ..images import ImageCache
 from ..images.readers import MissingReader
 from ..model import Experiment
+from .convert import ConvertWindow
+from .create import ExperimentWindow
 from .curation import CurationWindow
-
-ERRORS = (OSError, BadFile, BadParam, KeyError, ValueError, MissingDependency)
+from .locate import ERRORS, find_images
 
 
 class MainWindow(QMainWindow):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle('BABY')
-        self.resize(1000, 700)
-        self.curation = None
-        button = QPushButton('Curate experiment...')
-        button.clicked.connect(self.choose_experiment)
+        self.experiment = self.curation = self.converter = None
         central = QWidget()
         layout = QVBoxLayout(central)
-        layout.addWidget(button)
+        self.buttons = {}
+        for text, action in (
+                ('New experiment...', self.new),
+                ('Open experiment...', lambda: self._choose(self.open)),
+                ('Curate experiment...', lambda: self._choose(self.curate)),
+                ('Convert Matlab experiment...', self.convert)):
+            self.buttons[text] = button = QPushButton(text)
+            button.setMinimumHeight(45)
+            button.clicked.connect(lambda _, action=action: action())
+            layout.addWidget(button)
         layout.addStretch(1)
         self.setCentralWidget(central)
+        self.resize(300, 230)
 
-    def choose_experiment(self):
+    def _choose(self, action):
         folder = QFileDialog.getExistingDirectory(
             self, 'Choose the folder of an experiment')
         if folder:
-            self.curate(folder)
+            action(folder)
 
-    def curate(self, folder):
-        """Open the curation window, returning False if this fails"""
-        if self.curation is not None and self.curation.isVisible():
-            if not self.curation.close():
-                return False
+    def _close_windows(self):
+        """Close any experiment, so that only one window can change it"""
+        return all(window is None or not window.isVisible() or window.close()
+                   for window in (self.curation, self.experiment))
+
+    def new(self):
+        if self._close_windows():
+            self.experiment = ExperimentWindow()
+            self.experiment.show()
+
+    def open(self, folder):
+        """Open an experiment to process, returning False if this fails"""
+        if not self._close_windows():
+            return False
         reader = None
         try:
             experiment = Experiment.load(folder)
-            reader = self._open_images(experiment)
+            reader = find_images(self, experiment, required=True)
+            if reader is None:
+                return False
+            window = ExperimentWindow(experiment, reader)
+        except ERRORS as err:
+            if reader is not None:
+                reader.close()
+            self._error('Open experiment', folder, err)
+            return False
+        self.experiment = window
+        window.show()
+        return True
+
+    def curate(self, folder):
+        """Open the curation window, returning False if this fails"""
+        window = self.experiment
+        if (window is not None and window.isVisible()
+                and window.experiment is not None
+                and window.experiment.folder == Path(folder)):
+            return window.curate()
+        if not self._close_windows():
+            return False
+        reader = None
+        try:
+            experiment = Experiment.load(folder)
+            reader = find_images(self, experiment)
             window = CurationWindow(experiment, ImageCache(experiment, reader))
         except ERRORS as err:
             if reader is not None:
                 reader.close()
-            QMessageBox.critical(self, 'Curate experiment',
-                                 'Cannot open {}: {}'.format(folder, err))
+            self._error('Curate experiment', folder, err)
             return False
         window.controls.overview_from_cache.setChecked(
             isinstance(reader, MissingReader))
@@ -84,45 +124,27 @@ class MainWindow(QMainWindow):
         window.show()
         return True
 
-    @staticmethod
-    def _try_images(experiment):
-        reader = open_images(experiment)
-        try:
-            reader.shape(0)  # as some only look for files when used
-        except ERRORS:
-            reader.close()
-            raise
-        return reader
+    def convert(self):
+        if self.converter is None:
+            self.converter = ConvertWindow()
+            self.converter.converted.connect(self._converted)
+        self.converter.show()
+        self.converter.raise_()
 
-    def _open_images(self, experiment):
-        """Open images, asking for their location if they have moved"""
-        while True:
-            try:
-                return self._try_images(experiment)
-            except ERRORS as err:
-                error = err
-            choice = QMessageBox.question(
-                self, 'Images not found', '{}\n\nChoose the folder that has '
-                'the images? Otherwise, only images that have been saved to '
-                'the local cache can be shown.'.format(error))
-            folder = (QFileDialog.getExistingDirectory(
-                self, 'Choose the folder of images', str(Path.home()))
-                if choice == QMessageBox.StandardButton.Yes else '')
-            if not folder:
-                return MissingReader()
-            source = dict(experiment.source)
-            try:
-                relocate(experiment, folder)
-                reader = self._try_images(experiment)
-                experiment.save()
-                return reader
-            except ERRORS as err:
-                experiment.source = source
-                QMessageBox.critical(self, 'Images not found', str(err))
+    def _converted(self, folder):
+        choice = QMessageBox.question(
+            self.converter, 'Converted', 'Please check the report. Open the '
+            'converted experiment now?')
+        if choice == QMessageBox.StandardButton.Yes:
+            self.open(folder)
+
+    def _error(self, title, folder, err):
+        QMessageBox.critical(self, title,
+                             'Cannot open {}: {}'.format(folder, err))
 
     def closeEvent(self, event):
-        if (self.curation is not None and self.curation.isVisible()
-                and not self.curation.close()):
-            event.ignore()
-        else:
+        if self._close_windows() and (self.converter is None
+                                      or self.converter.close()):
             super().closeEvent(event)
+        else:
+            event.ignore()

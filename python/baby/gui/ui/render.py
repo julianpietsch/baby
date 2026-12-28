@@ -62,8 +62,8 @@ def jet(n):
 TRACK_COLOURS = np.random.default_rng(4).permutation(jet(100))
 
 
-def track_colour(label):
-    return tuple(TRACK_COLOURS[(label - 1) % len(TRACK_COLOURS)].tolist())
+def track_colour(label, palette=TRACK_COLOURS):
+    return tuple(palette[(label - 1) % len(palette)].tolist())
 
 
 def scale(image, low, high):

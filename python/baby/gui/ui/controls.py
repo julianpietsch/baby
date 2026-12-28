@@ -29,11 +29,12 @@
 # IN THE SOFTWARE.
 """Control panel for curation, laid out as in the Matlab GUI"""
 from qtpy.QtCore import QSize, Qt
-from qtpy.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QGroupBox,
-                            QHBoxLayout, QLabel, QListWidget, QPushButton,
-                            QSizePolicy, QTabWidget, QVBoxLayout, QWidget)
+from qtpy.QtWidgets import (QHBoxLayout, QLabel, QSizePolicy, QTabWidget,
+                            QVBoxLayout, QWidget)
 
 from .trackplot import TrackPlot
+from .widgets import (STYLE, bold, button, checkbox, fill, group, item_list,
+                      menu, row)
 
 WIDTH, HEIGHT = 500, 370
 
@@ -60,80 +61,6 @@ ZOOMS = (0.5, 0.6, 0.7, 1, 1.5, 2, 2.5, 3, 4, 5)
 MAX_CONTEXT = 8
 TRACK_SIZES = {'Small': 50, 'Medium': 100, 'Large': 200}
 
-# Keep controls as compact as in Matlab, whatever the platform
-STYLE = '''
-QWidget { font-size: 11px; }
-QPushButton { padding: 1px 3px; }
-QTabWidget::pane { border: 1px solid palette(mid); }
-QTabBar::tab { width: 65px; height: 19px; padding: 0px; }
-QGroupBox { margin-top: 13px; border: 1px solid palette(mid); }
-QGroupBox::title { subcontrol-origin: margin; left: 5px; }
-'''
-
-
-def bold(text):
-    label = QLabel(text)
-    label.setStyleSheet('font-weight: bold')
-    return label
-
-
-def _button(text):
-    button = QPushButton(text)
-    button.setSizePolicy(QSizePolicy.Policy.Ignored,
-                         QSizePolicy.Policy.Fixed)
-    # A click leaves the focus, and so the space bar, where it was
-    button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-    return button
-
-
-def _checkbox(text, checked=False):
-    checkbox = QCheckBox(text)
-    checkbox.setChecked(checked)
-    checkbox.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-    return checkbox
-
-
-def _menu(items):
-    menu = QComboBox()
-    menu.addItems([str(item) for item in items])
-    menu.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-    menu.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-    return menu
-
-
-def _list():
-    widget = QListWidget()
-    widget.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-    widget.setUniformItemSizes(True)
-    widget.setMinimumHeight(20)
-    return widget
-
-
-def _fill(layout, items, height=None):
-    """Add widgets, each optionally in a tuple with its stretch"""
-    layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(3)
-    for item in items:
-        widget, stretch = item if isinstance(item, tuple) else (item, 0)
-        if height:
-            widget.setFixedHeight(height)
-        layout.addWidget(widget, stretch)
-    return layout
-
-
-def _row(*items, height=23):
-    row = QWidget()
-    _fill(QHBoxLayout(row), items, height)
-    return row
-
-
-def _group(title, *items):
-    group = QGroupBox(title)
-    _fill(QHBoxLayout(group), [(item, 1) for item in items], 23)
-    group.layout().setContentsMargins(3, 3, 3, 3)
-    group.setFixedHeight(44)
-    return group
-
 
 class ControlPanel(QWidget):
     """The controls, without any behaviour"""
@@ -148,123 +75,125 @@ class ControlPanel(QWidget):
                             ('Options', self._options()),
                             ('Annotate', self._annotate())):
             page = QWidget()
-            _fill(QVBoxLayout(page), items)
+            fill(QVBoxLayout(page), items)
             page.layout().setContentsMargins(3, 3, 3, 3)
             if name != 'Navigate':
                 page.layout().addStretch(1)
             self.tabs.addTab(page, name)
         left = QWidget()
-        _fill(QVBoxLayout(left), self._edit())
-        _fill(QHBoxLayout(self), [(left, 1), (self.tabs, 1)])
+        fill(QVBoxLayout(left), self._edit())
+        fill(QHBoxLayout(self), [(left, 1), (self.tabs, 1)])
 
     def sizeHint(self):
         return QSize(WIDTH, HEIGHT)
 
     def _edit(self):
-        self.mode = _list()
+        self.mode = item_list()
         self.mode.addItems(['{} ({})'.format(text, key)
                             for _, text, key in MODES])
         self.mode.setCurrentRow(0)
-        self.outline_mode = _menu(OUTLINE_MODES)
-        self.add_mode = _menu(ADD_MODES)
-        self.copy_previous = _button('prev (C)')
-        self.copy_next = _button('next (c)')
-        self.reset = _button('Reset outline to segmented')
-        self.outlines = _checkbox('Show outlines (f)', True)
-        self.zoom_active = _checkbox('Zoom to active (w)')
-        self.knots = _menu(('default',) + KNOTS)
-        self.save_position = _button('Save position')
-        self.save_experiment = _button('Save experiment')
+        self.outline_mode = menu(OUTLINE_MODES)
+        self.add_mode = menu(ADD_MODES)
+        self.copy_previous = button('prev (C)')
+        self.copy_next = button('next (c)')
+        self.reset = button('Reset outline to segmented')
+        self.outlines = checkbox('Show outlines (f)', True)
+        self.zoom_active = checkbox('Zoom to active (w)')
+        self.knots = menu(('default',) + KNOTS)
+        self.save_position = button('Save position')
+        self.save_experiment = button('Save experiment')
         return [
             bold('Left/right click actions:'),
             (self.mode, 1),
-            _row((bold('Edit mode:'), 2), (self.outline_mode, 3)),
-            _row((bold('Add mode:'), 2), (self.add_mode, 3)),
-            _row((bold('Copy from:'), 4), (self.copy_previous, 3),
-                 (self.copy_next, 3)),
+            row((bold('Edit mode:'), 2), (self.outline_mode, 3)),
+            row((bold('Add mode:'), 2), (self.add_mode, 3)),
+            row((bold('Copy from:'), 4), (self.copy_previous, 3),
+                (self.copy_next, 3)),
             self.reset,
-            _row((self.outlines, 1), (self.zoom_active, 1), height=18),
-            _row((bold('Number of knots:'), 3), (self.knots, 2)),
-            _row((self.save_position, 1), (self.save_experiment, 1),
-                 height=27)]
+            row((self.outlines, 1), (self.zoom_active, 1), height=18),
+            row((bold('Number of knots:'), 3), (self.knots, 2)),
+            row((self.save_position, 1), (self.save_experiment, 1),
+                height=27)]
 
     def _navigate(self):
-        self.position = _menu(())
-        self.traps = _list()
-        self.cells = _list()
-        self.last_modified = _button('Jump to last modified...')
-        self.preload = _button('Preload...')
-        self.clear = _button('Clear...')
-        self.create_cache = _button('Create...')
-        self.load_cache = _button('Load...')
-        self.save_cache = _button('Save...')
-        self.cache_group = _group('Image cache', self.preload, self.clear)
+        self.position = menu(())
+        self.traps = item_list()
+        self.cells = item_list()
+        self.last_modified = button('Jump to last modified...')
+        self.preload = button('Preload...')
+        self.clear = button('Clear...')
+        self.create_cache = button('Create...')
+        self.load_cache = button('Load...')
+        self.save_cache = button('Save...')
+        self.cache_group = group('Image cache', self.preload, self.clear)
         return [self.position, (self.traps, 1), (self.cells, 1),
                 self.last_modified, self.cache_group,
-                _group('Local image cache', self.create_cache,
-                       self.load_cache, self.save_cache)]
+                group('Local image cache', self.create_cache,
+                      self.load_cache, self.save_cache)]
 
     def _options(self):
-        self.layout_mode = _menu(LAYOUTS)
-        self.zoom = _menu('{:.1f}x zoom'.format(zoom) for zoom in ZOOMS)
-        self.context = _menu('+{0}/-{0} context time points'.format(n)
-                             for n in range(MAX_CONTEXT + 1))
-        self.channels = _button('Trap channels...')
-        self.overview_channel = _button('Pos channel...')
-        self.auto_norm = _button('Auto norm...')
-        self.adjust_norm = _button('Adjust norm...')
-        self.track_mode = _menu(TrackPlot.MODES)
-        self.track_size = _menu(TRACK_SIZES)
-        self.update_overview = _checkbox('Update pos image', True)
-        self.scroll_overview = _checkbox('Scroll pos image')
-        self.overview_from_cache = _checkbox('Make pos image from cache')
-        self.reverse_space = _checkbox('Reverse space bar (R)')
-        self.orphans = _checkbox('Display orphan tracks (o)', True)
-        self.arrows = _checkbox('Display lineage arrows (l)', True)
-        self.refresh_tracks = _checkbox('Refresh track plot (T)', True)
-        self.cartesian = _checkbox('Use cartesian spline')
+        self.layout_mode = menu(LAYOUTS)
+        self.zoom = menu('{:.1f}x zoom'.format(zoom) for zoom in ZOOMS)
+        self.context = menu('+{0}/-{0} context time points'.format(n)
+                            for n in range(MAX_CONTEXT + 1))
+        self.channels = button('Trap channels...')
+        self.overview_channel = button('Pos channel...')
+        self.auto_norm = button('Auto norm...')
+        self.adjust_norm = button('Adjust norm...')
+        self.track_mode = menu(TrackPlot.MODES)
+        self.track_size = menu(TRACK_SIZES)
+        self.shuffle_colours = button('Shuffle track colours')
+        self.shuffle_colours.setFixedHeight(20)
+        self.update_overview = checkbox('Update pos image', True)
+        self.scroll_overview = checkbox('Scroll pos image')
+        self.overview_from_cache = checkbox('Make pos image from cache')
+        self.reverse_space = checkbox('Reverse space bar (R)')
+        self.orphans = checkbox('Display orphan tracks (o)', True)
+        self.arrows = checkbox('Display lineage arrows (l)', True)
+        self.refresh_tracks = checkbox('Refresh track plot (T)', True)
+        self.cartesian = checkbox('Use cartesian spline')
         checkboxes = [self.update_overview, self.scroll_overview,
                       self.overview_from_cache, self.reverse_space,
                       self.orphans, self.arrows, self.refresh_tracks,
                       self.cartesian]
-        for checkbox in checkboxes:
-            checkbox.setFixedHeight(15)
-        for menu in (self.layout_mode, self.zoom, self.context):
-            menu.setFixedHeight(22)
+        for widget in checkboxes:
+            widget.setFixedHeight(15)
+        for widget in (self.layout_mode, self.zoom, self.context):
+            widget.setFixedHeight(22)
         return [self.layout_mode, self.zoom, self.context,
-                _row((self.channels, 1), (self.overview_channel, 1)),
-                _row((self.auto_norm, 1), (self.adjust_norm, 1)),
-                _group('Track display options', self.track_mode,
-                       self.track_size), *checkboxes]
+                row((self.channels, 1), (self.overview_channel, 1)),
+                row((self.auto_norm, 1), (self.adjust_norm, 1)),
+                group('Track display options', self.track_mode,
+                      self.track_size), self.shuffle_colours, *checkboxes]
 
     def _annotate(self):
         self.stack_folder = QLabel()
         self.stack_folder.setWordWrap(True)
         self.stack_folder.setSizePolicy(QSizePolicy.Policy.Ignored,
                                         QSizePolicy.Policy.Preferred)
-        self.change_folder = _button('Change...')
-        self.stack_channel = _menu(())
-        self.save_stack = _button('Save stack...')
+        self.change_folder = button('Change...')
+        self.stack_channel = menu(())
+        self.save_stack = button('Save stack...')
         self.mark = {}
         rows = []
         for name, text in (('forCuration', 'for curation.'),
                            ('isCurated', 'as curated.')):
-            self.mark[name] = _button('Mark'), _button('Unmark')
-            rows.append(_row((self.mark[name][0], 5), (bold('/'), 1),
-                             (self.mark[name][1], 5), (bold(text), 7)))
-        self.previous_curated = _button('Prev')
-        self.next_curated = _button('Next')
-        self.focus_mode = _checkbox('Focus annotation mode')
-        self.next_unfocused = _button('Next with unassigned focus (n)...')
-        self.select_lineages = _button('Select all lineages')
-        self.unselect_all = _button('Unselect all')
-        folder = _row((self.stack_folder, 1), self.change_folder, height=None)
+            self.mark[name] = button('Mark'), button('Unmark')
+            rows.append(row((self.mark[name][0], 5), (bold('/'), 1),
+                            (self.mark[name][1], 5), (bold(text), 7)))
+        self.previous_curated = button('Prev')
+        self.next_curated = button('Next')
+        self.focus_mode = checkbox('Focus annotation mode')
+        self.next_unfocused = button('Next with unassigned focus (n)...')
+        self.select_lineages = button('Select all lineages')
+        self.unselect_all = button('Unselect all')
+        folder = row((self.stack_folder, 1), self.change_folder, height=None)
         self.change_folder.setFixedWidth(60)
         folder.setFixedHeight(42)
         return [bold('Save stacks to:'), folder,
-                _row((self.stack_channel, 1), (self.save_stack, 1)), *rows,
-                _row((self.previous_curated, 5), (bold('/'), 1),
-                     (self.next_curated, 5), (bold('curated.'), 7)),
+                row((self.stack_channel, 1), (self.save_stack, 1)), *rows,
+                row((self.previous_curated, 5), (bold('/'), 1),
+                    (self.next_curated, 5), (bold('curated.'), 7)),
                 self.focus_mode, self.next_unfocused,
-                _group('Cell selection for this trap', self.select_lineages,
-                       self.unselect_all)]
+                group('Cell selection for this trap', self.select_lineages,
+                      self.unselect_all)]
